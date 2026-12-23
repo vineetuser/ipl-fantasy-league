@@ -157,6 +157,14 @@ create trigger on_auth_user_created_profile
 after insert on auth.users
 for each row execute procedure public.handle_new_auth_user();
 
+-- Backfill profiles if an Auth user existed before this schema was installed.
+insert into public.profiles (id, display_name)
+select
+  u.id,
+  coalesce(u.raw_user_meta_data ->> 'display_name', split_part(coalesce(u.email, 'Player'), '@', 1))
+from auth.users u
+on conflict (id) do nothing;
+
 create or replace function public.is_tournament_member(p_tournament_id uuid)
 returns boolean
 language sql
@@ -605,6 +613,15 @@ grant select on public.tournaments, public.tournament_members, public.fantasy_te
   public.auction_lots, public.tournament_auction_states, public.auction_bids,
   public.squad_players, public.match_performances to authenticated;
 grant select on public.players to anon, authenticated;
+
+revoke all on function public.is_tournament_member(uuid) from public;
+revoke all on function public.is_tournament_organizer(uuid) from public;
+revoke all on function public.create_tournament(text, integer, numeric) from public;
+revoke all on function public.join_tournament(text, text, text) from public;
+revoke all on function public.start_tournament_auction(uuid) from public;
+revoke all on function public.nominate_player(uuid, text) from public;
+revoke all on function public.place_bid(uuid, uuid) from public;
+revoke all on function public.close_auction_lot(uuid, boolean) from public;
 
 grant execute on function public.is_tournament_member(uuid) to authenticated;
 grant execute on function public.is_tournament_organizer(uuid) to authenticated;
