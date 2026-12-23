@@ -27,3 +27,10 @@ After GitHub Pages finishes deploying, the app will be available at:
 
 ## Source files
 The standalone demo is `index.html`. The expanded source project may additionally include CSS/JS, roster data, SQL schema, seed SQL and CSV templates.
+
+
+## Supabase integration (first step)
+
+The Supabase project client and email sign-in layer are configured in `supabase-client.js`. Follow [the setup instructions](supabase/README.md): configure the GitHub Pages redirect URL, then run `supabase/schema.sql` and `supabase/seed_players.sql` in the Supabase SQL Editor.
+
+**Current status:** Supabase email authentication is connected, and the database schema/RPC foundation is prepared. The existing auction screen still stores its working state in browser localStorage. Cross-device tournaments and live bidding become active only after the next frontend migration connects those screens to the database RPCs and Realtime subscriptions.
