@@ -2,8 +2,6 @@
 -- Run this entire file once in Supabase SQL Editor.
 -- Safe to rerun: tables/functions are idempotent and policies/triggers are recreated.
 
-create extension if not exists pgcrypto with schema extensions;
-
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text,
@@ -215,7 +213,7 @@ begin
   if p_team_purse_cr is null or p_team_purse_cr < 10 or p_team_purse_cr > 500 then raise exception 'Team purse must be between ₹10 Cr and ₹500 Cr'; end if;
 
   loop
-    v_invite_code := upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 6));
+    v_invite_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
     exit when not exists (select 1 from public.tournaments where invite_code = v_invite_code);
   end loop;
 
