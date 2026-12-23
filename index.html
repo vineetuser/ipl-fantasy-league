@@ -115,6 +115,8 @@
 #supabaseAuthBtn{white-space:nowrap}
 @media(max-width:700px){.topbar-right{gap:8px}.topbar-right .mode-pill{display:none}#supabaseAuthBtn{padding:8px 9px;font-size:10px}}
 
+.cloud-auth-form{max-height:min(82vh,720px);overflow:auto}
+.cloud-auth-form input:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -261,13 +263,18 @@
   <dialog id="supabaseAuthDialog" class="cloud-auth-dialog">
     <form method="dialog" class="cloud-auth-form">
       <div class="eyebrow">ACCOUNT ACCESS</div>
-      <h2>Supabase sign in</h2>
-      <p>Use an email sign-in link to establish your account. Tournament and auction data will be moved to the cloud in the next integration step.</p>
+      <h2>Supabase account</h2>
+      <p>Use your email and password on each device. If your phone is already signed in from the earlier email link, set a password here first, then use it on desktop.</p>
       <label for="supabaseAuthEmail">Email address</label>
-      <input id="supabaseAuthEmail" type="email" autocomplete="email" placeholder="you@example.com" required />
-      <button class="primary-btn full" id="sendSupabaseMagicLink" type="button">Send sign-in link</button>
+      <input id="supabaseAuthEmail" type="email" autocomplete="username" placeholder="you@example.com" required />
+      <label for="supabaseAuthPassword">Password (at least 8 characters)</label>
+      <input id="supabaseAuthPassword" type="password" autocomplete="current-password" minlength="8" placeholder="Enter your password" />
+      <button class="primary-btn full" id="supabasePasswordSignIn" type="button">Sign in with password</button>
+      <button class="secondary-btn full" id="supabaseCreateAccount" type="button">Create new account</button>
+      <button class="secondary-btn full" id="supabaseSetPassword" type="button" hidden>Set / update password on this device</button>
+      <button class="ghost-btn full" id="sendSupabaseMagicLink" type="button">Send email sign-in link (limited)</button>
       <button class="secondary-btn full" id="supabaseSignOutBtn" type="button" hidden>Sign out</button>
-      <p id="supabaseAuthMessage" class="cloud-auth-message" aria-live="polite">Preparing secure email sign-in…</p>
+      <p id="supabaseAuthMessage" class="cloud-auth-message" aria-live="polite">Checking your session…</p>
       <button class="ghost-btn" type="submit">Close</button>
     </form>
   </dialog>
