@@ -32,3 +32,16 @@ The header deliberately continues to say **LOCAL DATA**: authentication is conne
 - The project URL and `sb_publishable_...` key are public browser configuration. This file is intentionally client-side.
 - Never add a Supabase secret key, legacy `service_role` key, database password or access token to GitHub.
 - The SQL grants authenticated users read access only to tournaments they belong to. Bid placement, lot nomination, closing and purchase accounting are server-side RPC transactions.
+
+
+## No-domain development login
+
+If you do not own a sending domain, test with email + password instead of sending a magic link:
+
+1. In Supabase, open **Authentication → Sign In / Providers → Email**.
+2. Temporarily turn **Confirm email** OFF for a private development test.
+3. Invite only trusted testers and share invite codes privately.
+4. On the phone/browser that already has the magic-link session, open the app, choose **Account**, enter a password of at least 8 characters and select **Set / update password on this device**.
+5. On desktop, enter the same email/password and choose **Sign in with password**.
+
+Important: turning Confirm email off means Supabase does not prove that new users control the email address they enter. Use this only for a private test. Turn Confirm email back ON before a public rollout, and set up custom SMTP / a verified sender domain before inviting wider groups. The magic-link button remains available but is subject to Supabase's built-in 2 emails-per-hour limit.
