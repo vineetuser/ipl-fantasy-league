@@ -78,3 +78,11 @@ The website code is not switched to Clerk yet. The remaining frontend change wil
 References:
 - Supabase: https://supabase.com/docs/guides/auth/third-party/clerk
 - Clerk: https://clerk.com/docs/guides/development/integrations/databases/supabase
+
+
+## Current Clerk app configuration
+- Clerk frontend API domain: `willing-llama-9784.clerk.accounts.dev`.
+- The frontend loads ClerkJS 6 and Clerk UI 1 dynamically from this domain.
+- Supabase JS uses the current Clerk session's `getToken()` as its `accessToken` callback.
+- For Clerk-authenticated tournament functions, run `migrate_to_clerk.sql` if it has not already been run.
+- The tournament UI remains localStorage-backed until the data migration is completed; authentication does not automatically synchronize the auction yet.
