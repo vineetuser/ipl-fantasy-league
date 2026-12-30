@@ -1,124 +1,181 @@
-// Supabase browser client. Only the project URL and publishable key belong in this public file.
-// All database access is protected by RLS in supabase/schema.sql.
+// Clerk authentication + Supabase third-party-auth client.
+// Publishable keys are intended for the browser. Never put Clerk Secret or Supabase service_role keys here.
 (() => {
+  "use strict";
+
+  const CLERK_PUBLISHABLE_KEY = "pk_test_d2lsbGluZy1sbGFtYS05Nzg0LmNsZXJrLmFjY291bnRzLmRldiQ";
+  const CLERK_FRONTEND_API = "willing-llama-9784.clerk.accounts.dev";
   const SUPABASE_URL = "https://mjorqmxmdhhjjgqpthiq.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_2pXnm1_O8RFxwiThbKxmtA_X8z_IBIt";
-  const byId = (id) => document.getElementById(id);
 
+  const byId = (id) => document.getElementById(id);
   const statusEl = byId("backendStatus");
   const authButton = byId("supabaseAuthBtn");
+  const userButtonMount = byId("clerkUserButton");
   const dialog = byId("supabaseAuthDialog");
   const closeButton = byId("supabaseAuthCloseBtn");
-  const googleButton = byId("supabaseGoogleAuthBtn");
-  const emailInput = byId("supabaseAuthEmail");
-  const passwordInput = byId("supabaseAuthPassword");
-  const magicButton = byId("sendSupabaseMagicLink");
-  const signInButton = byId("supabasePasswordSignIn");
-  const createButton = byId("supabaseCreateAccount");
-  const setPasswordButton = byId("supabaseSetPassword");
-  const signOutButton = byId("supabaseSignOutBtn");
-  const messageEl = byId("supabaseAuthMessage");
-  let currentSession = null;
+  const signInMount = byId("clerkSignInMount");
+  const authMessage = byId("clerkAuthMessage");
+
+  let clerkInstance = null;
+  let supabaseClient = null;
+  let signInMounted = false;
+  let userButtonMounted = false;
 
   function setMessage(message, isError = false) {
-    if (!messageEl) return;
-    messageEl.textContent = message;
-    messageEl.style.color = isError ? "#ff9a94" : "#c4f36b";
-  }
-
-  function setBusy(button, busy, busyText, normalText) {
-    if (!button) return;
-    if (!button.dataset.idleHtml) button.dataset.idleHtml = button.innerHTML;
-    button.disabled = busy;
-    if (busy) button.textContent = busyText;
-    else button.innerHTML = button.dataset.idleHtml || normalText;
-  }
-
-  function setSession(session) {
-    currentSession = session || null;
-    const user = currentSession?.user || null;
-    if (authButton) authButton.textContent = user ? "Account" : "Sign in";
-    if (googleButton) googleButton.hidden = Boolean(user);
-    if (signOutButton) signOutButton.hidden = !user;
-    if (setPasswordButton) setPasswordButton.hidden = !user;
-    if (emailInput) {
-      if (user?.email) emailInput.value = user.email;
-      emailInput.disabled = Boolean(user?.email);
-    }
-    if (passwordInput) passwordInput.autocomplete = user ? "new-password" : "current-password";
-    if (user) {
-      setMessage("Signed in as " + (user.email || "your Google account") + ". You can close this window. Tournament data is still local until the next sync step.");
-    } else {
-      setMessage("Continue with Google to sign in or create an account. Email/password is available as a fallback.");
-    }
-  }
-
-  function showDialog() {
-    if (dialog && !dialog.open && typeof dialog.showModal === "function") dialog.showModal();
+    if (!authMessage) return;
+    authMessage.textContent = message;
+    authMessage.style.color = isError ? "#ff9a94" : "#9aa6b6";
   }
 
   function closeDialog() {
     if (dialog?.open) dialog.close();
   }
 
-  function readCredentials() {
-    const email = (emailInput?.value || "").trim();
-    const password = passwordInput?.value || "";
-    if (!email) {
-      setMessage("Enter your email address first.", true);
-      emailInput?.focus();
-      return null;
-    }
-    if (!password || password.length < 8) {
-      setMessage("Enter a password with at least 8 characters.", true);
-      passwordInput?.focus();
-      return null;
-    }
-    return { email, password };
-  }
-
-  function handleError(error) {
-    const raw = error?.message || "Unexpected authentication error.";
-    if (/provider is not enabled|unsupported provider|oauth provider.*disabled/i.test(raw)) {
-      setMessage("Google sign-in is not enabled in Supabase yet. In Authentication → Sign In / Providers → Google, enable it and add the Google Web Client ID and Client Secret.", true);
-    } else if (/email not confirmed/i.test(raw)) {
-      setMessage("This email is not confirmed. Try Continue with Google, or use an already signed-in device to set a password.", true);
-    } else if (/invalid login credentials/i.test(raw)) {
-      setMessage("Email or password is incorrect. Check the details or use Continue with Google.", true);
-    } else {
-      setMessage(raw, true);
-    }
-  }
-
-  async function runButton(button, busyText, normalText, action) {
-    setBusy(button, true, busyText, normalText);
-    try {
-      const result = await action();
-      if (result?.error) throw result.error;
-      return result;
-    } catch (error) {
-      handleError(error);
-      return null;
-    } finally {
-      setBusy(button, false, busyText, normalText);
-    }
-  }
-
-  function init() {
-    if (!window.supabase || typeof window.supabase.createClient !== "function") {
-      if (statusEl) statusEl.textContent = "SUPABASE SDK UNAVAILABLE";
-      if (authButton) authButton.disabled = true;
-      setMessage("Could not load the Supabase browser library. Refresh the page and try again.", true);
+  function showDialog() {
+    if (!dialog) return;
+    if (!clerkInstance) {
+      setMessage("Sign-in is still loading. Please try again in a moment.");
       return;
     }
+    if (!dialog.open) dialog.showModal();
+  }
 
-    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+  function loadScript(src, attributes = {}) {
+    return new Promise((resolve, reject) => {
+      const existing = Array.from(document.scripts).find((script) => script.src === src);
+      if (existing?.dataset.loaded === "true") return resolve();
+      const script = existing || document.createElement("script");
+      const finish = () => {
+        script.dataset.loaded = "true";
+        resolve();
+      };
+      const fail = () => reject(new Error("Could not load authentication library: " + src));
+      script.addEventListener("load", finish, { once: true });
+      script.addEventListener("error", fail, { once: true });
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      Object.entries(attributes).forEach(([key, value]) => script.setAttribute(key, value));
+      if (!existing) {
+        script.src = src;
+        document.head.appendChild(script);
+      }
     });
-    window.iplSupabase = client;
+  }
 
-    if (statusEl) statusEl.textContent = "LOCAL DATA · AUTH READY";
-    if (authButton) authButton.addEventListener("click", showDialog);
+  function buildSupabaseClient() {
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      throw new Error("Supabase JavaScript SDK did not load.");
+    }
+
+    // Supabase sends the current Clerk session JWT on requests.
+    // This is the native third-party-auth integration; no JWT secret/template is used.
+    supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY,
+      {
+        accessToken: async () => {
+          const session = clerkInstance?.session;
+          if (!session) return null;
+          return await session.getToken();
+        }
+      }
+    );
+
+    window.iplSupabase = supabaseClient;
+  }
+
+  function syncAuthState(resources = {}) {
+    const user = typeof resources.user !== "undefined" ? resources.user : clerkInstance?.user;
+    const session = typeof resources.session !== "undefined" ? resources.session : clerkInstance?.session;
+    const signedIn = Boolean(user && session);
+
+    if (signedIn) {
+      if (authButton) authButton.hidden = true;
+      if (userButtonMount) {
+        userButtonMount.hidden = false;
+        if (!userButtonMounted) {
+          clerkInstance.mountUserButton(userButtonMount);
+          userButtonMounted = true;
+        }
+      }
+      if (statusEl) statusEl.innerHTML = '<i></i> CLERK SIGNED IN · DATA LOCAL';
+      if (dialog?.open) closeDialog();
+    } else {
+      if (authButton) {
+        authButton.hidden = false;
+        authButton.disabled = false;
+        authButton.textContent = "Sign in / Sign up";
+      }
+      if (userButtonMount) {
+        if (userButtonMounted) {
+          clerkInstance.unmountUserButton(userButtonMount);
+          userButtonMounted = false;
+        }
+        userButtonMount.replaceChildren();
+        userButtonMount.hidden = true;
+      }
+      if (statusEl) statusEl.innerHTML = '<i></i> CLERK READY · DATA LOCAL';
+    }
+  }
+
+  async function initializeClerk() {
+    // Clerk's official vanilla-JavaScript CDN install uses its UI bundle plus ClerkJS v6.
+    await loadScript(
+      "https://" + CLERK_FRONTEND_API + "/npm/@clerk/ui@1/dist/ui.browser.js"
+    );
+    await loadScript(
+      "https://" + CLERK_FRONTEND_API + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js",
+      { "data-clerk-publishable-key": CLERK_PUBLISHABLE_KEY }
+    );
+
+    if (!window.Clerk || typeof window.Clerk.load !== "function") {
+      throw new Error("ClerkJS loaded, but its browser client was not initialized.");
+    }
+
+    clerkInstance = window.Clerk;
+    window.iplClerk = clerkInstance;
+
+    await clerkInstance.load({
+      ui: { ClerkUI: window.__internal_ClerkUICtor },
+      appearance: {
+        variables: {
+          colorPrimary: "#c4f36b",
+          colorBackground: "#151a23",
+          colorForeground: "#f2f4f7",
+          colorInputBackground: "#0f141c",
+          colorInputText: "#f2f4f7",
+          colorText: "#f2f4f7",
+          colorTextSecondary: "#9aa6b6",
+          borderRadius: "10px"
+        },
+        options: {
+          socialButtonsPlacement: "top",
+          socialButtonsVariant: "blockButton"
+        }
+      }
+    });
+
+    if (signInMount && !signInMounted) {
+      const appUrl = window.location.origin + window.location.pathname;
+      clerkInstance.mountSignIn(signInMount, {
+        routing: "hash",
+        withSignUp: true,
+        oauthFlow: "redirect",
+        forceRedirectUrl: appUrl,
+        signUpForceRedirectUrl: appUrl,
+        signUpFallbackRedirectUrl: appUrl
+      });
+      signInMounted = true;
+    }
+
+    clerkInstance.addListener((resources) => syncAuthState(resources));
+    syncAuthState({ user: clerkInstance.user, session: clerkInstance.session });
+
+    if (authButton) {
+      authButton.disabled = false;
+      authButton.addEventListener("click", showDialog);
+    }
     if (closeButton) closeButton.addEventListener("click", closeDialog);
     if (dialog) {
       dialog.addEventListener("click", (event) => {
@@ -126,110 +183,33 @@
       });
     }
 
-    if (googleButton) {
-      googleButton.addEventListener("click", async () => {
-        const result = await runButton(googleButton, "Opening Google…", "Continue with Google", () =>
-          client.auth.signInWithOAuth({
-            provider: "google",
-            options: {
-              redirectTo: window.location.origin + window.location.pathname,
-              queryParams: { prompt: "select_account" }
-            }
-          })
-        );
-        // A successful browser OAuth call redirects to Google. If the redirect is blocked,
-        // Supabase returns an error above and the dialog stays open for the user.
-        if (result?.data?.url) setMessage("Redirecting to Google…");
-      });
+    setMessage("Use Google or another enabled sign-in method. Your Clerk identity will be passed to Supabase for authenticated database requests.");
+  }
+
+  async function init() {
+    if (authButton) authButton.disabled = true;
+    if (statusEl) statusEl.innerHTML = '<i></i> LOADING CLERK…';
+
+    try {
+      buildSupabaseClient();
+      await initializeClerk();
+    } catch (error) {
+      console.error("[Dugout auth]", error);
+      if (statusEl) statusEl.innerHTML = '<i></i> AUTH SETUP NEEDED';
+      if (authButton) {
+        authButton.disabled = false;
+        authButton.addEventListener("click", () => {
+          if (dialog && !dialog.open) dialog.showModal();
+        }, { once: true });
+      }
+      setMessage(
+        (error?.message || "Could not initialize Clerk.") +
+        " Check that Clerk's Supabase integration and Google connection are enabled.",
+        true
+      );
+      if (signInMount) signInMount.innerHTML =
+        '<div class="clerk-loading">Authentication could not load. Check Clerk domain, provider setup and browser console, then refresh.</div>';
     }
-
-    if (signInButton) {
-      signInButton.addEventListener("click", async () => {
-        const credentials = readCredentials();
-        if (!credentials) return;
-        const result = await runButton(signInButton, "Signing in…", "Sign in with password", () =>
-          client.auth.signInWithPassword(credentials)
-        );
-        if (result?.data?.session) setSession(result.data.session);
-      });
-    }
-
-    if (createButton) {
-      createButton.addEventListener("click", async () => {
-        const credentials = readCredentials();
-        if (!credentials) return;
-        const result = await runButton(createButton, "Creating account…", "Create account with email", () =>
-          client.auth.signUp({
-            email: credentials.email,
-            password: credentials.password,
-            options: { emailRedirectTo: window.location.origin + window.location.pathname }
-          })
-        );
-        if (result?.data?.session) {
-          setSession(result.data.session);
-          setMessage("Account created and signed in.");
-        } else if (result?.data?.user) {
-          setMessage("Account created. Confirm your email to finish signing in.");
-        }
-      });
-    }
-
-    if (setPasswordButton) {
-      setPasswordButton.addEventListener("click", async () => {
-        if (!currentSession?.user) {
-          setMessage("Sign in first, then set a password.", true);
-          return;
-        }
-        const password = passwordInput?.value || "";
-        if (password.length < 8) {
-          setMessage("Enter a password with at least 8 characters.", true);
-          passwordInput?.focus();
-          return;
-        }
-        const result = await runButton(setPasswordButton, "Saving password…", "Set / update password on this device", () =>
-          client.auth.updateUser({ password })
-        );
-        if (result?.data?.user) {
-          if (passwordInput) passwordInput.value = "";
-          setMessage("Password saved. You can sign in on another device with this email and password.");
-        }
-      });
-    }
-
-    if (magicButton) {
-      magicButton.addEventListener("click", async () => {
-        const email = (emailInput?.value || "").trim();
-        if (!email) {
-          setMessage("Enter your email address first.", true);
-          emailInput?.focus();
-          return;
-        }
-        await runButton(magicButton, "Sending link…", "Send email sign-in link", () =>
-          client.auth.signInWithOtp({
-            email,
-            options: { emailRedirectTo: window.location.origin + window.location.pathname }
-          })
-        );
-      });
-    }
-
-    if (signOutButton) {
-      signOutButton.addEventListener("click", async () => {
-        const result = await runButton(signOutButton, "Signing out…", "Sign out", () => client.auth.signOut());
-        if (result) {
-          setSession(null);
-          setMessage("Signed out.");
-        }
-      });
-    }
-
-    client.auth.getSession().then(({ data, error }) => {
-      if (error) setMessage(error.message, true);
-      else setSession(data.session);
-    });
-
-    client.auth.onAuthStateChange((_event, session) => setSession(session));
-    setMessage("Checking your Supabase session…");
   }
 
   init();
