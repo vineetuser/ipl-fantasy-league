@@ -28,8 +28,10 @@
 
   function setBusy(button, busy, busyText, normalText) {
     if (!button) return;
+    if (!button.dataset.idleHtml) button.dataset.idleHtml = button.innerHTML;
     button.disabled = busy;
-    button.textContent = busy ? busyText : normalText;
+    if (busy) button.textContent = busyText;
+    else button.innerHTML = button.dataset.idleHtml || normalText;
   }
 
   function setSession(session) {
