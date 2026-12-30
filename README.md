@@ -34,3 +34,15 @@ The standalone demo is `index.html`. The expanded source project may additionall
 The Supabase project client and email sign-in layer are configured in `supabase-client.js`. Follow [the setup instructions](supabase/README.md): configure the GitHub Pages redirect URL, then run `supabase/schema.sql` and `supabase/seed_players.sql` in the Supabase SQL Editor.
 
 **Current status:** Supabase email authentication is connected, and the database schema/RPC foundation is prepared. The existing auction screen still stores its working state in browser localStorage. Cross-device tournaments and live bidding become active only after the next frontend migration connects those screens to the database RPCs and Realtime subscriptions.
+
+
+## Clerk authentication is wired into the browser app
+
+The static GitHub Pages frontend now loads ClerkJS v6 and its UI bundle from the Clerk frontend API, mounts Clerk's combined sign-in/sign-up component, and passes the active Clerk session JWT to Supabase with the Supabase JS `accessToken` callback.
+
+The app uses hash routing for the Clerk sign-in component because this is a static GitHub Pages site. The Clerk user button appears after sign-in. The header status deliberately says `DATA LOCAL`: tournament/auction screens still use browser localStorage until the separate data-sync migration is implemented.
+
+Before expecting Supabase RPC/database requests to succeed:
+- Activate Clerk's native Supabase integration in Clerk Dashboard.
+- Add `willing-llama-9784.clerk.accounts.dev` under Supabase Authentication → Third-party Auth → Clerk.
+- Run `supabase/migrate_to_clerk.sql` in Supabase SQL Editor.
