@@ -32,6 +32,20 @@
     if (dialog?.open) dialog.close();
   }
 
+  function mountSignInIfNeeded() {
+    if (!signInMount || signInMounted || !clerkInstance) return;
+    const appUrl = window.location.origin + window.location.pathname;
+    clerkInstance.mountSignIn(signInMount, {
+      routing: "hash",
+      withSignUp: true,
+      oauthFlow: "redirect",
+      forceRedirectUrl: appUrl,
+      signUpForceRedirectUrl: appUrl,
+      signUpFallbackRedirectUrl: appUrl
+    });
+    signInMounted = true;
+  }
+
   function showDialog() {
     if (!dialog) return;
     if (!clerkInstance) {
@@ -39,6 +53,12 @@
       return;
     }
     if (!dialog.open) dialog.showModal();
+    try {
+      mountSignInIfNeeded();
+    } catch (error) {
+      console.error("[Dugout Clerk UI]", error);
+      setMessage(error?.message || "Could not render the Clerk sign-in form.", true);
+    }
   }
 
   function loadScript(src, attributes = {}) {
@@ -155,19 +175,6 @@
         }
       }
     });
-
-    if (signInMount && !signInMounted) {
-      const appUrl = window.location.origin + window.location.pathname;
-      clerkInstance.mountSignIn(signInMount, {
-        routing: "hash",
-        withSignUp: true,
-        oauthFlow: "redirect",
-        forceRedirectUrl: appUrl,
-        signUpForceRedirectUrl: appUrl,
-        signUpFallbackRedirectUrl: appUrl
-      });
-      signInMounted = true;
-    }
 
     clerkInstance.addListener((resources) => syncAuthState(resources));
     syncAuthState({ user: clerkInstance.user, session: clerkInstance.session });
