@@ -1,13 +1,15 @@
-// Public browser configuration. The publishable key is intended for client-side use.
-// Database access must remain protected by the Row Level Security policies in supabase/schema.sql.
+// Supabase browser client. Only the project URL and publishable key belong in this public file.
+// All database access is protected by RLS in supabase/schema.sql.
 (() => {
   const SUPABASE_URL = "https://mjorqmxmdhhjjgqpthiq.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_2pXnm1_O8RFxwiThbKxmtA_X8z_IBIt";
-
   const byId = (id) => document.getElementById(id);
+
   const statusEl = byId("backendStatus");
   const authButton = byId("supabaseAuthBtn");
   const dialog = byId("supabaseAuthDialog");
+  const closeButton = byId("supabaseAuthCloseBtn");
+  const googleButton = byId("supabaseGoogleAuthBtn");
   const emailInput = byId("supabaseAuthEmail");
   const passwordInput = byId("supabaseAuthPassword");
   const magicButton = byId("sendSupabaseMagicLink");
@@ -33,7 +35,8 @@
   function setSession(session) {
     currentSession = session || null;
     const user = currentSession?.user || null;
-    if (authButton) authButton.textContent = user ? "Account" : "Supabase sign in";
+    if (authButton) authButton.textContent = user ? "Account" : "Sign in";
+    if (googleButton) googleButton.hidden = Boolean(user);
     if (signOutButton) signOutButton.hidden = !user;
     if (setPasswordButton) setPasswordButton.hidden = !user;
     if (emailInput) {
@@ -42,14 +45,18 @@
     }
     if (passwordInput) passwordInput.autocomplete = user ? "new-password" : "current-password";
     if (user) {
-      setMessage("Signed in as " + (user.email || "your account") + ". Set a password here to sign in on other devices. Tournament data is still local for now.");
+      setMessage("Signed in as " + (user.email || "your Google account") + ". You can close this window. Tournament data is still local until the next sync step.");
     } else {
-      setMessage("Enter your email and password. New account creation without email delivery works only while Confirm email is disabled in Supabase.");
+      setMessage("Continue with Google to sign in or create an account. Email/password is available as a fallback.");
     }
   }
 
   function showDialog() {
-    if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+    if (dialog && !dialog.open && typeof dialog.showModal === "function") dialog.showModal();
+  }
+
+  function closeDialog() {
+    if (dialog?.open) dialog.close();
   }
 
   function readCredentials() {
@@ -70,10 +77,12 @@
 
   function handleError(error) {
     const raw = error?.message || "Unexpected authentication error.";
-    if (/email not confirmed/i.test(raw)) {
-      setMessage("This account's email is not confirmed. Use the existing phone session to set a password, or configure email delivery first.", true);
+    if (/provider is not enabled|unsupported provider|oauth provider.*disabled/i.test(raw)) {
+      setMessage("Google sign-in is not enabled in Supabase yet. In Authentication → Sign In / Providers → Google, enable it and add the Google Web Client ID and Client Secret.", true);
+    } else if (/email not confirmed/i.test(raw)) {
+      setMessage("This email is not confirmed. Try Continue with Google, or use an already signed-in device to set a password.", true);
     } else if (/invalid login credentials/i.test(raw)) {
-      setMessage("Email or password is incorrect. On the phone where you are already signed in, set a password first.", true);
+      setMessage("Email or password is incorrect. Check the details or use Continue with Google.", true);
     } else {
       setMessage(raw, true);
     }
@@ -97,6 +106,7 @@
     if (!window.supabase || typeof window.supabase.createClient !== "function") {
       if (statusEl) statusEl.textContent = "SUPABASE SDK UNAVAILABLE";
       if (authButton) authButton.disabled = true;
+      setMessage("Could not load the Supabase browser library. Refresh the page and try again.", true);
       return;
     }
 
@@ -105,8 +115,31 @@
     });
     window.iplSupabase = client;
 
-    if (statusEl) statusEl.textContent = "LOCAL DATA · CLOUD AUTH READY";
+    if (statusEl) statusEl.textContent = "LOCAL DATA · AUTH READY";
     if (authButton) authButton.addEventListener("click", showDialog);
+    if (closeButton) closeButton.addEventListener("click", closeDialog);
+    if (dialog) {
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) closeDialog();
+      });
+    }
+
+    if (googleButton) {
+      googleButton.addEventListener("click", async () => {
+        const result = await runButton(googleButton, "Opening Google…", "Continue with Google", () =>
+          client.auth.signInWithOAuth({
+            provider: "google",
+            options: {
+              redirectTo: window.location.origin + window.location.pathname,
+              queryParams: { prompt: "select_account" }
+            }
+          })
+        );
+        // A successful browser OAuth call redirects to Google. If the redirect is blocked,
+        // Supabase returns an error above and the dialog stays open for the user.
+        if (result?.data?.url) setMessage("Redirecting to Google…");
+      });
+    }
 
     if (signInButton) {
       signInButton.addEventListener("click", async () => {
@@ -115,10 +148,7 @@
         const result = await runButton(signInButton, "Signing in…", "Sign in with password", () =>
           client.auth.signInWithPassword(credentials)
         );
-        if (result?.data?.session) {
-          setSession(result.data.session);
-          setMessage("Signed in successfully as " + credentials.email + ".");
-        }
+        if (result?.data?.session) setSession(result.data.session);
       });
     }
 
@@ -126,7 +156,7 @@
       createButton.addEventListener("click", async () => {
         const credentials = readCredentials();
         if (!credentials) return;
-        const result = await runButton(createButton, "Creating account…", "Create new account", () =>
+        const result = await runButton(createButton, "Creating account…", "Create account with email", () =>
           client.auth.signUp({
             email: credentials.email,
             password: credentials.password,
@@ -135,9 +165,9 @@
         );
         if (result?.data?.session) {
           setSession(result.data.session);
-          setMessage("Account created and signed in. Keep your password safe.");
+          setMessage("Account created and signed in.");
         } else if (result?.data?.user) {
-          setMessage("Account request received. If Confirm email is enabled, Supabase requires an email confirmation before sign-in.");
+          setMessage("Account created. Confirm your email to finish signing in.");
         }
       });
     }
@@ -145,12 +175,12 @@
     if (setPasswordButton) {
       setPasswordButton.addEventListener("click", async () => {
         if (!currentSession?.user) {
-          setMessage("First sign in on this device using the email link already received.", true);
+          setMessage("Sign in first, then set a password.", true);
           return;
         }
         const password = passwordInput?.value || "";
         if (password.length < 8) {
-          setMessage("Enter a new password with at least 8 characters.", true);
+          setMessage("Enter a password with at least 8 characters.", true);
           passwordInput?.focus();
           return;
         }
@@ -159,7 +189,7 @@
         );
         if (result?.data?.user) {
           if (passwordInput) passwordInput.value = "";
-          setMessage("Password saved. You can now sign in on your desktop using this email and password.");
+          setMessage("Password saved. You can sign in on another device with this email and password.");
         }
       });
     }
@@ -172,13 +202,12 @@
           emailInput?.focus();
           return;
         }
-        const result = await runButton(magicButton, "Sending link…", "Send email sign-in link (limited)", () =>
+        await runButton(magicButton, "Sending link…", "Send email sign-in link", () =>
           client.auth.signInWithOtp({
             email,
             options: { emailRedirectTo: window.location.origin + window.location.pathname }
           })
         );
-        if (result) setMessage("Sign-in link requested for " + email + ". Open it on the same device/browser where you want to sign in.");
       });
     }
 
@@ -198,7 +227,7 @@
     });
 
     client.auth.onAuthStateChange((_event, session) => setSession(session));
-    setMessage("Supabase client loaded. Checking for an existing login session…");
+    setMessage("Checking your Supabase session…");
   }
 
   init();
