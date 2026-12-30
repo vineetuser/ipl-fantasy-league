@@ -62,3 +62,19 @@ The website now uses Supabase OAuth with Google as the primary sign-in option. A
 The Close button is a normal button that directly closes the dialog. It no longer submits a form or triggers required-field validation. The dialog also closes when clicking its backdrop and supports Escape.
 
 Google credentials are configured in Supabase; do not commit the Google Client Secret to GitHub. The browser app only calls `supabase.auth.signInWithOAuth({ provider: 'google' })`.
+
+
+## Switch authentication to Clerk (native Supabase third-party auth)
+
+Clerk user IDs are text strings, not Supabase Auth UUIDs. Do not use the old Clerk JWT template.
+
+1. In Clerk Dashboard, open **Integrations → Supabase** (or search "Supabase" in Integrations), choose the Dugout IPL Fantasy League development instance, and select **Activate Supabase integration**. Copy the Clerk domain shown.
+2. In Supabase Dashboard, open **Authentication → Sign In / Providers → Third-party Auth**, choose **Clerk**, and paste that exact Clerk domain.
+3. Run `supabase/migrate_to_clerk.sql` in the Supabase SQL Editor. This is an additive migration: existing Supabase Auth columns and records are retained, while Clerk string IDs are stored in dedicated columns/tables.
+4. Provide the Clerk **Publishable Key** (starts with `pk_test_`) so it can be added to the public frontend config. Never share the Clerk Secret Key.
+
+The website code is not switched to Clerk yet. The remaining frontend change will load ClerkJS, render its prebuilt sign-in/sign-up component, and pass the current Clerk session token to Supabase using the `accessToken` option. Google sign-up/sign-in is automatic for first-time and returning users when Google is enabled in Clerk.
+
+References:
+- Supabase: https://supabase.com/docs/guides/auth/third-party/clerk
+- Clerk: https://clerk.com/docs/guides/development/integrations/databases/supabase
