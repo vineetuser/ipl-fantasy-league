@@ -45,3 +45,20 @@ If you do not own a sending domain, test with email + password instead of sendin
 5. On desktop, enter the same email/password and choose **Sign in with password**.
 
 Important: turning Confirm email off means Supabase does not prove that new users control the email address they enter. Use this only for a private test. Turn Confirm email back ON before a public rollout, and set up custom SMTP / a verified sender domain before inviting wider groups. The magic-link button remains available but is subject to Supabase's built-in 2 emails-per-hour limit.
+
+
+## Google sign-in (required one-time dashboard setup)
+
+The website now uses Supabase OAuth with Google as the primary sign-in option. A first-time Google user is registered automatically; returning users are signed in.
+
+1. In Supabase, open **Authentication → Sign In / Providers → Google** and enable Google. Copy the callback URL shown by Supabase.
+2. In Google Cloud Console, create/select a project. Configure the OAuth consent screen (External audience; add the organiser's Google account as a test user while the app is in Testing).
+3. Create an OAuth Client ID with application type **Web application**.
+4. Add this **Authorized JavaScript origin**: `https://vineetuser.github.io`
+5. Add the exact callback URI copied from the Supabase Google provider page under **Authorized redirect URIs** (normally `https://mjorqmxmdhhjjgqpthiq.supabase.co/auth/v1/callback`).
+6. Copy the Google Client ID and Client Secret into the Supabase Google provider settings and save.
+7. In Supabase **Authentication → URL Configuration**, set Site URL and add Redirect URL: `https://vineetuser.github.io/ipl-fantasy-league/`
+
+The Close button is a normal button that directly closes the dialog. It no longer submits a form or triggers required-field validation. The dialog also closes when clicking its backdrop and supports Escape.
+
+Google credentials are configured in Supabase; do not commit the Google Client Secret to GitHub. The browser app only calls `supabase.auth.signInWithOAuth({ provider: 'google' })`.
